@@ -10,6 +10,7 @@
     python scripts/daily_pair.py --story-only
 """
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -19,6 +20,18 @@ ROOT = os.path.dirname(HERE)
 PY = sys.executable
 TIETU = os.path.join(HERE, "tietu_queue.py")
 STORY = os.path.join(HERE, "publish_story.py")
+TIETU_STATE = os.path.join(ROOT, "output", "tietu", "_queue.json")
+
+
+def _drafted_slugs() -> set[str]:
+    """本地队列里已建过草稿的 slug，用来判断这一轮贴图到底有没有建出来。"""
+    try:
+        with open(TIETU_STATE, encoding="utf-8") as f:
+            state = json.load(f)
+    except (OSError, ValueError):
+        return set()
+    return {slug for slug, rec in state.items()
+            if isinstance(rec, dict) and rec.get("drafted_at")}
 
 
 def _run(cmd: list[str]) -> int:
@@ -38,10 +51,17 @@ def main() -> int:
 
     codes = []
     if not args.story_only:
+        before = _drafted_slugs()
         cmd = [PY, TIETU, "--style", args.style, "--limit", "1"]
         if not args.dry_run:
             cmd.append("--commit")
-        codes.append(_run(cmd))
+        code = _run(cmd)
+        codes.append(code)
+        if not args.dry_run and code == 0 and not (_drafted_slugs() - before):
+            print("[警告] 贴图本轮 0 条草稿：素材池已空或全部用过。"
+                  "先看 logs/gen-topics.log 有没有生成失败，"
+                  "或手动跑 gen_topics.py --kind tietu --force 补一条。", flush=True)
+            codes.append(1)
 
     if not args.tietu_only:
         cmd = [PY, STORY, "--next"]

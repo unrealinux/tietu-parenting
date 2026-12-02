@@ -214,7 +214,7 @@ def _next_path(kind: str, slug: str) -> str:
     return os.path.join(POSTS_DIR, f"{kind}_{max(nums, default=0) + 1:03d}_{slug}.json")
 
 
-def _generate(kind: str, taken: set[str], attempts: int = 2) -> dict:
+def _generate(kind: str, taken: set[str], attempts: int = 3) -> dict:
     samples = _posts(kind)[-2:]
     known = [f"{p['slug']}｜{p['title']}" for p in _posts(kind)] + sorted(taken)
     rules, schema = (TIETU_RULES, TIETU_SCHEMA) if kind == "tietu" else (STORY_RULES, STORY_SCHEMA)
@@ -229,11 +229,17 @@ def _generate(kind: str, taken: set[str], attempts: int = 2) -> dict:
         "\n\n现在写一条全新的。\n\n" + schema
     )
     last = ""
-    for _ in range(attempts):
+    for attempt in range(1, attempts + 1):
+        raw = ""
         try:
-            d = _parse(_chat(system, user))
-        except Exception as e:  # 网络/JSON 解析失败都重试一次
+            raw = _chat(system, user)
+            d = _parse(raw)
+        except Exception as e:  # 网络/JSON 解析失败都重试
             last = f"调用失败：{e}"
+            if raw:   # 模型回了内容但不是 JSON，把原文缩一行打出来，方便下次定位
+                snippet = " ".join(raw.split())[:300]
+                print(f"[重试] {kind} 第 {attempt}/{attempts} 次返回的不是 JSON：{snippet}",
+                      flush=True)
             continue
         if d.get("slug") in taken:
             last = f"slug {d.get('slug')} 撞车"
