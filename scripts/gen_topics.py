@@ -105,7 +105,7 @@ def _chat(system: str, user: str) -> str:
     body = json.dumps({
         "model": model,
         "temperature": 0.9,
-        "max_tokens": 4096,
+        "max_tokens": 8192,   # 思考过程也算在 max_tokens 里，给少了会返回空内容
         "response_format": {"type": "json_object"},   # 不加这个，模型偶尔漏逗号，整条作废
         "messages": [
             {"role": "system", "content": system},
@@ -124,6 +124,8 @@ def _chat(system: str, user: str) -> str:
 
 def _parse(text: str) -> dict:
     text = re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.M).strip()
+    if not text:
+        raise ValueError("模型返回空内容（思考过程可能吃满了 max_tokens）")
     start, end = text.find("{"), text.rfind("}")
     if start < 0 or end < 0:
         raise ValueError("没有 JSON")
