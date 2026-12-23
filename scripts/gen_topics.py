@@ -73,18 +73,19 @@ STORY_SCHEMA = """只输出 JSON，不要 markdown 代码块、不要解释：
 }"""
 
 
-DEFAULT_MODEL = "deepseek-flash"   # 实测比 agnes-2.5-flash 写得好，约 10-13 秒/条
+DEFAULT_MODEL = "deepseek-v4.1-flash-1214"   # 和当前对话同一个 Ark 端点，实测约 2-10 秒/条
 PI_AUTH = os.path.join(os.path.expanduser("~"), ".pi", "agent", "auth.json")
+ARK_BASE = "https://ark.cn-beijing.volces.com/api/plan/v3"
 
 
-def _deepseek_key() -> str:
-    """DEEPSEEK_API_KEY 优先，没有就用本机 pi 已登录的凭证（不复制密钥进 .env）。"""
-    key = os.environ.get("DEEPSEEK_API_KEY", "")
+def _pi_key(provider: str, env_name: str = "") -> str:
+    """优先环境变量，没有就用本机 pi 已登录的凭证（不复制密钥进 .env）。"""
+    key = os.environ.get(env_name, "") if env_name else ""
     if key:
         return key
     try:
         with open(PI_AUTH, encoding="utf-8") as f:
-            return json.load(f).get("deepseek", {}).get("key", "")
+            return json.load(f).get(provider, {}).get("key", "")
     except (OSError, ValueError):
         return ""
 
@@ -92,16 +93,19 @@ def _deepseek_key() -> str:
 def _chat(system: str, user: str) -> str:
     # TEXT_* 环境变量可整体换供应方；不设时 deepseek 走官方端点，其余走 Agnes
     model = os.environ.get("TEXT_MODEL") or os.environ.get("AGNES_TEXT_MODEL") or DEFAULT_MODEL
-    if model.startswith("deepseek"):
+    if model.startswith("deepseek-v4") or "ark" in model.lower():
+        base = os.environ.get("TEXT_BASE_URL") or ARK_BASE
+        key = os.environ.get("TEXT_API_KEY") or _pi_key("ark", "ARK_API_KEY")
+    elif model.startswith("deepseek"):
         base = os.environ.get("TEXT_BASE_URL") or "https://api.deepseek.com/v1"
-        key = os.environ.get("TEXT_API_KEY") or _deepseek_key()
+        key = os.environ.get("TEXT_API_KEY") or _pi_key("deepseek", "DEEPSEEK_API_KEY")
     else:
         base = (os.environ.get("TEXT_BASE_URL") or
                 os.environ.get("AGNES_API_URL", "").split("/images/")[0] or
                 "https://api.agnes-ai.cn/v1")
         key = os.environ.get("TEXT_API_KEY") or os.environ.get("AGNES_API_KEY", "")
     if not key:
-        raise RuntimeError(f"缺 {model} 的 key：TEXT_API_KEY / DEEPSEEK_API_KEY / AGNES_API_KEY 都没拿到")
+        raise RuntimeError(f"缺 {model} 的 key：TEXT_API_KEY / ARK_API_KEY / DEEPSEEK_API_KEY / AGNES_API_KEY 都没拿到")
     body = json.dumps({
         "model": model,
         "temperature": 0.9,
