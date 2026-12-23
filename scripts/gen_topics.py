@@ -123,7 +123,14 @@ def _chat(system: str, user: str) -> str:
     )
     with urllib.request.urlopen(req, timeout=120) as r:
         data = json.load(r)
-    return data["choices"][0]["message"]["content"]
+    choice = data["choices"][0]
+    content = (choice.get("message") or {}).get("content") or ""
+    if not content:
+        usage = data.get("usage") or {}
+        rt = (usage.get("completion_tokens_details") or {}).get("reasoning_tokens")
+        raise RuntimeError(f"模型返回空内容（finish_reason={choice.get('finish_reason')}，"
+                           f"reasoning_tokens={rt}，completion_tokens={usage.get('completion_tokens')}）")
+    return content
 
 
 def _parse(text: str) -> dict:
