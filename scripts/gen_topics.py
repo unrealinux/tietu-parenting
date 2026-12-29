@@ -106,16 +106,20 @@ def _chat(system: str, user: str) -> str:
         key = os.environ.get("TEXT_API_KEY") or os.environ.get("AGNES_API_KEY", "")
     if not key:
         raise RuntimeError(f"缺 {model} 的 key：TEXT_API_KEY / ARK_API_KEY / DEEPSEEK_API_KEY / AGNES_API_KEY 都没拿到")
-    body = json.dumps({
+    payload = {
         "model": model,
         "temperature": 0.9,
-        "max_tokens": 8192,   # 思考过程也算在 max_tokens 里，给少了会返回空内容
-        "response_format": {"type": "json_object"},   # 不加这个，模型偶尔漏逗号，整条作废
+        "max_tokens": 8192,
+        "response_format": {"type": "json_object"},
         "messages": [
             {"role": "system", "content": system},
             {"role": "user", "content": user},
         ],
-    }).encode()
+    }
+    if model.startswith("deepseek-v4") or "ark" in model.lower():
+        # Ark 的 deepseek-v4.1 是推理模型：思考链会吃光 max_tokens、正文为空
+        payload["thinking"] = {"type": "disabled"}
+    body = json.dumps(payload).encode()
     req = urllib.request.Request(
         f"{base}/chat/completions",
         data=body,
@@ -123,6 +127,14 @@ def _chat(system: str, user: str) -> str:
     )
     with urllib.request.urlopen(req, timeout=120) as r:
         data = json.load(r)
+    try:
+        usage = data.get("usage")
+        if usage:
+            os.makedirs(os.path.join(ROOT, "logs"), exist_ok=True)
+            with open(os.path.join(ROOT, "logs", "usage.jsonl"), "a", encoding="utf-8") as f:
+                f.write(json.dumps({"time": __import__("datetime").datetime.now().isoformat(timespec="seconds"), "source": "gen_topics", "model": model, "usage": usage}, ensure_ascii=False) + "\n")
+    except Exception:
+        pass
     choice = data["choices"][0]
     content = (choice.get("message") or {}).get("content") or ""
     if not content:

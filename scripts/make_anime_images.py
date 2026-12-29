@@ -26,9 +26,11 @@ sys.path.insert(0, HERE)
 
 from overlay_text import overlay, overlay_card  # noqa: E402
 
-BAOYU_SCRIPT = os.path.join(
-    os.path.expanduser("~"), ".claude", "skills", "baoyu-image-gen", "scripts", "main.ts"
-)
+BAOYU_SCRIPT = os.path.join(ROOT, ".agents", "skills", "baoyu-image-gen", "scripts", "main.ts")
+if not os.path.exists(BAOYU_SCRIPT):
+    BAOYU_SCRIPT = os.path.join(
+        os.path.expanduser("~"), ".claude", "skills", "baoyu-image-gen", "scripts", "main.ts"
+    )
 PROVIDER = "agnes"
 AR = "3:4"
 
@@ -131,9 +133,9 @@ def _seedream_base(prompt: str, out_png: str, ar: str) -> str:
     if not key:
         raise RuntimeError("IMAGE_PROVIDER=seedream 但缺 SEEDREAM_API_KEY / ARK_API_KEY，先填进项目 .env")
     base = (os.environ.get("SEEDREAM_BASE_URL") or os.environ.get("ARK_BASE_URL")
-            or "https://ark.cn-beijing.volces.com/api/v3").rstrip("/")
+            or "https://ark.cn-beijing.volces.com/api/plan/v3").rstrip("/")
     model = (os.environ.get("SEEDREAM_MODEL") or os.environ.get("ARK_IMAGE_MODEL")
-             or "doubao-seedream-4-0-250828")
+             or "doubao-seedream-5.5")
     body = json.dumps({
         "model": model,
         "prompt": prompt,
